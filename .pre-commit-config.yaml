@@ -48,7 +48,7 @@ repos:
       - id: prettier
         types_or: [yaml, html, css, javascript, json, json5]
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: v0.3.10
+    rev: v0.3.11
     hooks:
       - id: rumdl
         args: [--fix]
