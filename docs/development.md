@@ -80,6 +80,12 @@ required license notices. Keep `AGENTS.md` in step with repository decisions.
 Shared template synchronization is currently disabled; the MQT-style files are
 maintained locally until a deployment-oriented template profile fits them.
 
-Release drafting prepares notes without publishing. See [AI usage](ai_usage.md)
-for contribution guidelines. DDSIM runs do not qualify remote providers or a
-multi-user site.
+See [AI usage](ai_usage.md) for contribution guidelines. DDSIM runs do not
+qualify remote providers or a multi-user site.
+
+## Releasing a New Version
+
+Prepare the changelog for the release and merge it into `main`. Run the
+`Release 🚀` workflow from `main` with the release version in `X.Y.Z` form.
+After the `release` environment is approved, the workflow creates the tag and
+publishes the GitHub release.
