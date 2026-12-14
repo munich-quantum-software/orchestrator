@@ -19,7 +19,6 @@
 from __future__ import annotations
 
 import mqt.nox
-import mqt.nox.utils
 import nox
 
 nox.needs_version = ">=2026.10.20"
@@ -35,8 +34,7 @@ def lint(session: nox.Session) -> None:
 @nox.session(python="3.14", reuse_venv=True)
 def tests(session: nox.Session) -> None:
     """Exercise host contracts without provider credentials."""
-    session.run("uv", "sync", "--locked", "--only-group", "test")
-    session.run("pytest", *session.posargs)
+    mqt.nox.tests(session)
 
 
 @nox.session(venv_backend="none")
@@ -51,6 +49,4 @@ def docs(session: nox.Session) -> None:
 
     Use "--non-interactive" to avoid serving. Pass "-b linkcheck" to check links.
     """
-    # Install only the docs group in this virtual workspace.
-    session.run("uv", "sync", "--locked", "--only-group", "docs")
-    mqt.nox.utils.run_sphinx(session, sphinx_args=("-W", "--keep-going"))
+    mqt.nox.docs(session, sphinx_args=("-W", "--keep-going"))

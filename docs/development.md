@@ -22,8 +22,8 @@ uvx nox --non-interactive -s lint tests docs
 Modern nox reads its inline script metadata itself. Standalone administration
 scripts also use PEP 723. The default development groups contain only tooling;
 they do not pull in MPI or the chemistry stack. For local application work, use
-`uv sync --locked --package qc-afqmc`. Full integration uses the source-built
-components inside the deployment image.
+`uv sync --locked --package qc-afqmc` to install the demo's `runtime` group.
+Full integration uses the source-built components inside the deployment image.
 
 Spack owns the native component graph in `deploy/spack`: Slurm, Core, the QDMI
 providers, and the AWS SDK clients they link. Spack discovers the image
