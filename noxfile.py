@@ -35,8 +35,14 @@ def lint(session: nox.Session) -> None:
 @nox.session(python="3.14", reuse_venv=True)
 def tests(session: nox.Session) -> None:
     """Exercise host contracts without provider credentials."""
-    session.install("--group", "test")
+    session.run("uv", "sync", "--locked", "--only-group", "test")
     session.run("pytest", *session.posargs)
+
+
+@nox.session(venv_backend="none")
+def integration(session: nox.Session) -> None:
+    """Run the deployed Slurm/HRES and QC-AFQMC workflows."""
+    session.run("uv", "run", "--script", "tests/slurm/run_integration.py")
 
 
 @nox.session(python="3.14", reuse_venv=True)
@@ -48,9 +54,3 @@ def docs(session: nox.Session) -> None:
     # Install only the docs group in this virtual workspace.
     session.run("uv", "sync", "--locked", "--only-group", "docs")
     mqt.nox.utils.run_sphinx(session, sphinx_args=("-W", "--keep-going"))
-
-
-@nox.session(venv_backend="none")
-def integration(session: nox.Session) -> None:
-    """Run the deployed Slurm/HRES and QC-AFQMC workflows."""
-    session.run("uv", "run", "--script", "tests/slurm/run_integration.py")
