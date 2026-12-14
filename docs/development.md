@@ -14,9 +14,9 @@ to build or publish.
 
 ```bash
 uv sync --locked --only-group dev
-uv tool install prek
+uv tool install --upgrade prek
 prek install
-uvx nox -s lint tests docs
+uvx nox --non-interactive -s lint tests docs
 ```
 
 Modern nox reads its inline script metadata itself. Standalone administration

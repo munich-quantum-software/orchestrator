@@ -1,4 +1,15 @@
-# Install with `uv tool install prek && prek install`; run with `uvx nox -s lint`.
+# To run all pre-commit checks, use:
+#
+#     uvx prek run -a
+#
+# To install or update prek and set up hooks that run every time you commit:
+#
+#     uv tool install --upgrade prek
+#     prek install
+#
+
+minimum_prek_version: "0.6.0"
+
 exclude: ^(brand/(mqsc\.svg|Poppins-OFL\.txt)$|demos/qc-afqmc/upstream/|docs/_static/(mqsc|orchestrator).*\.svg$)
 ci:
   autoupdate_commit_msg: "⬆️🪝 update pre-commit hooks"
@@ -14,7 +25,11 @@ repos:
         fail_fast: true
         priority: 0
       - id: end-of-file-fixer
+        priority: 1
+        stage_fixed: true
       - id: trailing-whitespace
+        priority: 2
+        stage_fixed: true
       - id: check-toml
       - id: check-json
       - id: check-added-large-files
@@ -47,12 +62,15 @@ repos:
     hooks:
       - id: prettier
         types_or: [yaml, html, css, javascript, json, json5]
+        priority: 5
   - repo: https://github.com/rvben/rumdl-pre-commit
     rev: v0.3.11
     hooks:
       - id: rumdl
         args: [--fix]
+        priority: 5
       - id: rumdl-fmt
+        priority: 6
   - repo: https://github.com/tox-dev/pyproject-fmt
     rev: v2.31.4
     hooks:

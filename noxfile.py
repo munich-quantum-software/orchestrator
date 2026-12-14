@@ -8,13 +8,18 @@
 
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["nox>=2026.10.20"]
+# dependencies = [
+#   "nox>=2026.10.20",
+#   "mqt-nox~=1.0.2",
+# ]
 # ///
 
 """Development sessions for the deployment and its documentation."""
 
 from __future__ import annotations
 
+import mqt.nox
+import mqt.nox.utils
 import nox
 
 nox.needs_version = ">=2026.10.20"
@@ -23,9 +28,8 @@ nox.options.default_venv_backend = "uv"
 
 @nox.session(python="3.14", reuse_venv=True, default=True)
 def lint(session: nox.Session) -> None:
-    """Check all maintained sources."""
-    session.install("prek>=0.5.7")
-    session.run("prek", "run", "--all-files", *session.posargs)
+    """Run the linter."""
+    mqt.nox.lint(session)
 
 
 @nox.session(python="3.14", reuse_venv=True)
@@ -37,9 +41,13 @@ def tests(session: nox.Session) -> None:
 
 @nox.session(python="3.14", reuse_venv=True)
 def docs(session: nox.Session) -> None:
-    """Build the documentation."""
-    session.install("--group", "docs")
-    session.run("sphinx-build", "-W", "--keep-going", "-b", "html", "docs", "build/docs", *session.posargs)
+    """Build the docs.
+
+    Use "--non-interactive" to avoid serving. Pass "-b linkcheck" to check links.
+    """
+    # Install only the docs group in this virtual workspace.
+    session.run("uv", "sync", "--locked", "--only-group", "docs")
+    mqt.nox.utils.run_sphinx(session, sphinx_args=("-W", "--keep-going"))
 
 
 @nox.session(venv_backend="none")
