@@ -14,7 +14,7 @@ to build or publish.
 
 ```bash
 uv sync --locked --only-group dev
-uv tool install --upgrade prek
+uv tool install prek
 prek install
 uvx nox --non-interactive -s lint tests docs
 ```
@@ -46,11 +46,10 @@ source-built Core inside an allocation.
 
 Pre-commit uses prek and the same families of checks as MQT Core: Ruff with all
 rules enabled, Python project formatting and schema checks, typos, ShellCheck,
-Prettier, rumdl, license headers, workflow schemas, and zizmor. The official ty
-hook checks host tools and tests in the development environment; deployed
-application behavior is covered by integration tests. Keep narrowly justified
-Ruff exceptions beside the affected contract. Address every zizmor diagnostic;
-never use `pull_request_target`.
+Prettier, rumdl, license headers, workflow schemas, and zizmor. The ty hook
+checks host tools and tests. The integration suite checks the deployed
+application. Keep narrowly justified Ruff exceptions beside the affected
+contract. Address every zizmor diagnostic; never use `pull_request_target`.
 
 ```bash
 uvx nox -s integration
