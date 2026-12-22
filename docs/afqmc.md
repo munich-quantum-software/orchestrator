@@ -73,12 +73,24 @@ these Slurm requests. DDSIM's worker budget follows `SLURM_CPUS_PER_TASK`
 (default one outside Slurm), unless `MQT_CORE_DD_WORKER_BUDGET` is explicitly
 set. A container CPU quota alone does not restrict CPU affinity.
 
-The quantum stage submits all shadow programs as one QDMI job through Core's
-`DDSIMDevice` for DDSIM, or `QDMIDevice` for the allocated device otherwise.
-Core splits that job only when a device declines its size; see
+The AWS example generates all shadows in one seeded call using PennyLane
+Classic. It imports Classic directly, so run the PennyLane 2 workflow check in a
+separate process. Core's `QDMIDevice` compiles the batch for the allocated
+device and splits it only when the device declines its size. See
 [Tasks and cost](providers.md#tasks-and-cost). All targets use Core's default
-mapping parameters, seeded by `--seed`. DDSIM samples program `i` with seed plus
-`i`.
+mapping parameters, seeded by `--seed` (an unsigned 32-bit integer, including
+zero). DDSIM samples program `i` with seed plus `i` modulo 2³². Keep the Core
+version fixed for exact replay of sampled counts.
+
+After submission, the Slurm log lists each job ID and program count before Core
+waits for results. The measurement stage checks the number of shadows, signed
+permutations and shots before atomically replacing `measurements.json`. Use a
+fresh output directory for each run. If collection fails, check those job IDs
+before resubmitting to avoid duplicate charges.
+
+The AWS example compiles propagation kernels at import time, even in a
+measurement job. `measure.sh` defaults to `NUMBA_OPT=0` to reduce startup time.
+Propagation runs in a separate job with its usual compiler settings.
 
 ## Propagate the measured trial
 

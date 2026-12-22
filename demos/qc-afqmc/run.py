@@ -16,9 +16,10 @@ import math
 import multiprocessing as mp
 import os
 import sys
+from contextlib import suppress
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 sys.path.insert(
     0,
@@ -32,8 +33,9 @@ from afqmc.trial_wavefunction.single_slater import SingleSlater
 from afqmc.utils.chemical_preparation import chemistry_preparation
 from afqmc.utils.shadow import shadow_from_json
 from matplotlib.figure import Figure
+from mqt.core import ddsim
 from mqt.core.mlir import CompilationOptions
-from mqt.core.plugins.pennylane import DDSIMDevice, QDMIDevice
+from mqt.core.plugins.pennylane import QDMIDevice
 from mqt.core.qdmi import builtin_driver
 from pyscf import fci, gto, lib
 
@@ -42,6 +44,9 @@ from qmc import local_afqmc, mpi_afqmc
 
 if TYPE_CHECKING:
     from mpi4py.MPI import Comm
+    from mqt.core.plugins.pennylane import PennyLaneJob
+    from pennylane.devices import ExecutionConfig
+    from pennylane.tape import QuantumScriptOrBatch
 
 DEFAULT_DEVICE_ID = "mqt.ddsim.default"
 WORKLOADS = {
@@ -50,6 +55,31 @@ WORKLOADS = {
     "full": {"shadows": 4000, "shots": 100, "walkers": 1440, "quantum_steps": 100, "classical_steps": 600},
 }
 DTAU = 0.005
+
+
+class ShadowDevice(QDMIDevice):
+    """Report each accepted job before Core waits for the batch."""
+
+    @override
+    def submit(self, circuits: QuantumScriptOrBatch, execution_config: ExecutionConfig | None = None) -> PennyLaneJob:
+        """Submit all shadows and log IDs even if a later submission fails.
+
+        Returns:
+            The submitted batch for PennyLane to collect.
+        """
+        try:
+            return super().submit(circuits, execution_config)
+        finally:
+            # One handle can cover many shadows. Only its first program needs an ID lookup.
+            entries = self.last_job.entries if self.last_job else ()
+            for attempt in (a for entry in entries for a in entry.attempts):
+                if attempt.handle is None or attempt.program_index != 0:
+                    continue
+                # A failed ID query must not mask a submission error or prevent collection.
+                job_id = "unavailable"
+                with suppress(Exception):
+                    job_id = attempt.handle.id
+                sys.stderr.write(f"QDMI job ID: {job_id} ({attempt.program_count} programs)\n")
 
 
 def shadow_device(device_id: str, seed: int) -> QDMIDevice:
@@ -61,29 +91,29 @@ def shadow_device(device_id: str, seed: int) -> QDMIDevice:
     options = CompilationOptions(seed=seed)
     if device_id == DEFAULT_DEVICE_ID:
         os.environ.setdefault("MQT_CORE_DD_WORKER_BUDGET", os.environ.get("SLURM_CPUS_PER_TASK", "1"))
-        return DDSIMDevice(wires=4, seed=seed, compile_options=options)
-    return QDMIDevice(device_id, wires=4, compile_options=options)
+        return ShadowDevice(ddsim.open_device(num_qubits=4), wires=4, seed=seed, compile_options=options)
+    return ShadowDevice(device_id, wires=4, compile_options=options)
 
 
 def measure(args: argparse.Namespace) -> None:
-    """Sample the trial-state shadows on the allocated device and save them."""
+    """Sample the trial-state shadows on the allocated device and save them.
+
+    Raises:
+        ValueError: If the returned shadows, permutations or shot totals are incomplete.
+    """
     workload = WORKLOADS[args.workload]
     device_id = resolve_device(args.device, builtin_driver.registered_device_ids(), default=DEFAULT_DEVICE_ID)
     device = shadow_device(device_id, args.seed)
     os.environ["SEED"] = str(args.seed)  # Upstream seeds its single shadow-generation call from SEED.
-    try:
-        counts, permutations = collect_shadows(workload["shadows"], workload["shots"], device)
-    finally:
-        # Keep remote job IDs in the job log, also when collection fails.
-        job = device.last_job
-        # Batched shadows share one job, so list each ID once.
-        job_ids = list(
-            dict.fromkeys(a.handle.id for e in (job.entries if job else ()) for a in e.attempts if a.handle is not None)
-        )
-        sys.stderr.write(f"QDMI job IDs: {job_ids}\n")
-    assert len(counts) == workload["shadows"]
-    assert all(sum(snapshot.values()) == workload["shots"] for snapshot in counts)
     args.output.mkdir(parents=True, exist_ok=True)
+    counts, permutations = collect_shadows(workload["shadows"], workload["shots"], device)
+    if (
+        len(counts) != workload["shadows"]
+        or len(permutations) != len(counts)
+        or any(sum(snapshot.values()) != workload["shots"] for snapshot in counts)
+    ):
+        msg = "Incomplete shadow measurements or signed permutations"
+        raise ValueError(msg)
     measurements = {
         "molecule": {"bond_length_angstrom": args.bond_length, "basis": "sto-3g", "trial_angle_radians": 0.12},
         "workload": {"name": args.workload, **workload},
@@ -93,7 +123,10 @@ def measure(args: argparse.Namespace) -> None:
         "output": counts,
         "Q_save": permutations,
     }
-    (args.output / "measurements.json").write_text(json.dumps(measurements) + "\n", encoding="utf-8")
+    path = args.output / "measurements.json"
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(measurements) + "\n", encoding="utf-8")
+    temporary.replace(path)
 
 
 def propagate(args: argparse.Namespace, comm: Comm | None = None) -> None:
@@ -222,8 +255,8 @@ def main() -> None:
     args = parser.parse_args()
     if not math.isfinite(args.bond_length) or args.bond_length <= 0:
         parser.error("--bond-length must be positive and finite")
-    if args.workers < 1 or not 0 < args.seed < 2**31:
-        parser.error("--workers must be positive and --seed must be between 1 and 2147483647")
+    if args.workers < 1 or args.seed not in range(2**32):
+        parser.error("--workers must be positive and --seed must be an unsigned 32-bit integer")
     if args.mpi and args.stage != "propagate":
         parser.error("--mpi requires --stage propagate")
 

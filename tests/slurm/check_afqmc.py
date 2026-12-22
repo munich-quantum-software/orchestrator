@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import os
 import sys
+from contextlib import redirect_stderr
 from functools import reduce
 from importlib import import_module
+from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -49,6 +51,14 @@ def check_science() -> None:
     """Check the trial amplitudes, Majorana conjugation, and two H2 geometries."""
     reference = RecordedReference(wires=4, seed=7)
     shadow.run(1, 16, reference)
+    device = demo.shadow_device(demo.DEFAULT_DEVICE_ID, 7)
+    with redirect_stderr(StringIO()) as log:
+        tape = qml.tape.QuantumScript([qml.Hadamard(0)], [qml.counts()], shots=16)
+        job = device.submit([tape, tape])
+    handle = job.entries[0].attempts[0].handle
+    assert log.getvalue() == f"QDMI job ID: {handle.id} (2 programs)\n"
+    assert len(job.result()) == 2
+
     trial = qml.tape.QuantumScript(reference.tapes[0].operations[:3])
     state = qml.matrix(trial, wire_order=range(4))[:, 0]
     expected = np.zeros(16)

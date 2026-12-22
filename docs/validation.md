@@ -16,8 +16,8 @@ smoke application.
 Asymmetric circuits retain unused output bits where the format supports them,
 multiple classical registers, permuted measurements, and distinguishable batch
 entries. Checks assert counts and ordered shot reconstruction through QDMI,
-Qiskit, and PennyLane. Oracle tests deliberately reverse or corrupt results and
-require rejection.
+Qiskit, and PennyLane 2. QC-AFQMC exercises PennyLane Classic separately. Oracle
+tests deliberately reverse or corrupt results and require rejection.
 
 ```bash
 uvx nox -s tests

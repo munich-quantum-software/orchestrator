@@ -20,15 +20,15 @@ def require_counts(actual: dict[str, int], expected: str, shots: int) -> None:
 
 def run() -> None:
     """Exercise the DDSIM payload formats and both application frontends."""
-    import pennylane as qml
+    import pennylane2 as qp
+    from mqt.core import ddsim
     from mqt.core.mlir import OutputFormat, compile_program
-    from mqt.core.plugins.pennylane import QDMIDevice
     from mqt.core.plugins.qiskit import QDMIBackend
-    from mqt.core.qdmi import ProgramFormat, builtin_driver
+    from mqt.core.qdmi import ProgramFormat
     from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
 
     shots = 32
-    device = builtin_driver.open_device("mqt.ddsim.default")
+    device = ddsim.open_device(num_qubits=4)
     backend = QDMIBackend(device)
     circuit = QuantumCircuit(QuantumRegister(4, "q"), ClassicalRegister(2, "a"), ClassicalRegister(2, "b"))
     circuit.x(0)
@@ -58,14 +58,14 @@ def run() -> None:
         require_counts(result.get_counts(i), bits, shots)
         assert result.get_memory(i) == [bits] * shots
 
-    pl_device = QDMIDevice(device=device, wires=["left", "idle", "right"])
+    pl_device = qp.device("mqt.qdmi", device=device, wires=["left", "idle", "right"])
 
-    @qml.qnode(pl_device)
+    @qp.qnode(pl_device, shots=shots)
     def asymmetric() -> dict:
-        qml.PauliX("left")
-        return qml.counts(wires=["right", "left", "idle"])
+        qp.X("left")
+        return qp.counts(wires=["right", "left", "idle"])
 
-    require_counts(qml.set_shots(asymmetric, shots=shots)(), "010", shots)
+    require_counts(asymmetric(), "010", shots)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,10 @@ This project adheres to [Semantic Versioning].
 
 ### Changed
 
+- ⬆️ Deploy [MQT Core 4.3.0], [QDMI-on-IQM 1.7.0] and [IBM QDMI 1.2.0]. Exercise
+  PennyLane 2 on DDSIM. QC-AFQMC reduces measurement startup time, logs job IDs
+  before waiting and publishes complete measurements atomically.
+  ([**@burgholzer**])
 - ⬆️ Deploy [Slurm 26.11.1] with fixes for recreated dynamic nodes, priority
   accrual for jobs waiting on dependencies, and accounting rollups. ([#34])
   ([**@burgholzer**])
@@ -33,6 +37,9 @@ This project adheres to [Semantic Versioning].
 <!-- Version links -->
 
 [0.1.0]: https://github.com/munich-quantum-software/orchestrator/releases/tag/v0.1.0
+[MQT Core 4.3.0]: https://github.com/munich-quantum-toolkit/core/releases/tag/v4.3.0
+[QDMI-on-IQM 1.7.0]: https://github.com/iqm-finland/QDMI-on-IQM/releases/tag/v1.7.0
+[IBM QDMI 1.2.0]: https://github.com/munich-quantum-software/ibm-qdmi-device/releases/tag/v1.2.0
 [Slurm 26.11.1]: https://github.com/SchedMD/slurm/releases/tag/slurm-26-11-1-1
 [Slurm 26.11.0]: https://github.com/SchedMD/slurm/releases/tag/slurm-26-11-0-1
 
