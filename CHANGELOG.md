@@ -9,10 +9,9 @@ This project adheres to [Semantic Versioning].
 
 ### Changed
 
-- ⬆️ Deploy [MQT Core 4.3.0], [QDMI-on-IQM 1.7.0] and [IBM QDMI 1.2.0]. Exercise
-  PennyLane 2 on DDSIM. QC-AFQMC reduces measurement startup time, logs job IDs
-  before waiting and publishes complete measurements atomically.
-  ([**@burgholzer**])
+- ⬆️ Deploy [MQT Core 4.3.0], [QDMI-on-IQM 1.7.0] and [IBM QDMI 1.2.0]. QC-AFQMC
+  reduces measurement startup time, logs job IDs before waiting and publishes
+  complete measurements atomically. ([**@burgholzer**])
 - ⬆️ Deploy [Slurm 26.11.1] with fixes for recreated dynamic nodes, priority
   accrual for jobs waiting on dependencies, and accounting rollups. ([#34])
   ([**@burgholzer**])

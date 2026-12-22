@@ -73,14 +73,12 @@ these Slurm requests. DDSIM's worker budget follows `SLURM_CPUS_PER_TASK`
 (default one outside Slurm), unless `MQT_CORE_DD_WORKER_BUDGET` is explicitly
 set. A container CPU quota alone does not restrict CPU affinity.
 
-The AWS example generates all shadows in one seeded call using PennyLane
-Classic. It imports Classic directly, so run the PennyLane 2 workflow check in a
-separate process. Core's `QDMIDevice` compiles the batch for the allocated
-device and splits it only when the device declines its size. See
-[Tasks and cost](providers.md#tasks-and-cost). All targets use Core's default
-mapping parameters, seeded by `--seed` (an unsigned 32-bit integer, including
-zero). DDSIM samples program `i` with seed plus `i` modulo 2³². Keep the Core
-version fixed for exact replay of sampled counts.
+The AWS example generates all shadows in one seeded call. Core's `QDMIDevice`
+compiles the batch for the allocated device and splits it only when the device
+declines its size. See [Tasks and cost](providers.md#tasks-and-cost). All
+targets use Core's default mapping parameters, seeded by `--seed` (an unsigned
+32-bit integer, including zero). DDSIM samples program `i` with seed plus `i`
+modulo 2³². Keep the Core version fixed for exact replay of sampled counts.
 
 After submission, the Slurm log lists each job ID and program count before Core
 waits for results. The measurement stage checks the number of shadows, signed
