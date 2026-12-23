@@ -32,8 +32,8 @@ This project adheres to [Semantic Versioning].
 
 ## [0.1.0] - 2026-11-16
 
-✨This is the initial release of the `MQSC Orchestrator` project.
-([**@burgholzer**], [**@flowerthrower**])
+✨This is the initial release of the MQSC Orchestrator. ([**@burgholzer**],
+[**@flowerthrower**])
 
 <!-- Version links -->
 
