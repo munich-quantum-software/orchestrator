@@ -25,11 +25,8 @@ This project adheres to [Semantic Versioning].
 
 ### Fixed
 
-- 🐛 Fix broken links to the hosted documentation. ([#27]) ([**@ryzetv7505**])
 - 🐛 Fix compilation for paused Amazon Braket devices and for IQM Garnet when
-  its topology exposes fewer qubits than advertised. The original fix used
-  Amazon Braket QDMI 1.4.3 and AWS SDK for C++ 1.11.936. ([#15])
-  ([**@burgholzer**])
+  its topology exposes fewer qubits than advertised. ([#15]) ([**@burgholzer**])
 - 🐛 Build Slurm and MQT Core for baseline x86-64 so the amd64 image can run on
   workers with different CPU features. ([#14], [#15]) ([**@burgholzer**])
 
@@ -49,7 +46,6 @@ This project adheres to [Semantic Versioning].
 [#38]: https://github.com/munich-quantum-software/orchestrator/pull/38
 [#34]: https://github.com/munich-quantum-software/orchestrator/pull/34
 [#29]: https://github.com/munich-quantum-software/orchestrator/pull/29
-[#27]: https://github.com/munich-quantum-software/orchestrator/pull/27
 [#16]: https://github.com/munich-quantum-software/orchestrator/pull/16
 [#15]: https://github.com/munich-quantum-software/orchestrator/pull/15
 [#14]: https://github.com/munich-quantum-software/orchestrator/pull/14
@@ -59,7 +55,6 @@ This project adheres to [Semantic Versioning].
 
 [**@burgholzer**]: https://github.com/burgholzer
 [**@flowerthrower**]: https://github.com/flowerthrower
-[**@ryzetv7505**]: https://github.com/ryzetv7505
 
 <!-- External version links -->
 
