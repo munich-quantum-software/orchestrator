@@ -19,7 +19,7 @@ import sys
 from contextlib import suppress
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 
 sys.path.insert(
     0,
@@ -33,9 +33,8 @@ from afqmc.trial_wavefunction.single_slater import SingleSlater
 from afqmc.utils.chemical_preparation import chemistry_preparation
 from afqmc.utils.shadow import shadow_from_json
 from matplotlib.figure import Figure
-from mqt.core import ddsim
 from mqt.core.mlir import CompilationOptions
-from mqt.core.plugins.pennylane import QDMIDevice
+from mqt.core.plugins.pennylane import DDSIMDevice, QDMIDevice
 from mqt.core.qdmi import builtin_driver
 from pyscf import fci, gto, lib
 
@@ -44,9 +43,6 @@ from qmc import local_afqmc, mpi_afqmc
 
 if TYPE_CHECKING:
     from mpi4py.MPI import Comm
-    from mqt.core.plugins.pennylane import PennyLaneJob
-    from pennylane.devices import ExecutionConfig
-    from pennylane.tape import QuantumScriptOrBatch
 
 DEFAULT_DEVICE_ID = "mqt.ddsim.default"
 WORKLOADS = {
@@ -55,31 +51,6 @@ WORKLOADS = {
     "full": {"shadows": 4000, "shots": 100, "walkers": 1440, "quantum_steps": 100, "classical_steps": 600},
 }
 DTAU = 0.005
-
-
-class ShadowDevice(QDMIDevice):
-    """Report each accepted job before Core waits for the batch."""
-
-    @override
-    def submit(self, circuits: QuantumScriptOrBatch, execution_config: ExecutionConfig | None = None) -> PennyLaneJob:
-        """Submit all shadows and log IDs even if a later submission fails.
-
-        Returns:
-            The submitted batch for PennyLane to collect.
-        """
-        try:
-            return super().submit(circuits, execution_config)
-        finally:
-            # One handle can cover many shadows. Only its first program needs an ID lookup.
-            entries = self.last_job.entries if self.last_job else ()
-            for attempt in (a for entry in entries for a in entry.attempts):
-                if attempt.handle is None or attempt.program_index != 0:
-                    continue
-                # A failed ID query must not mask a submission error or prevent collection.
-                job_id = "unavailable"
-                with suppress(Exception):
-                    job_id = attempt.handle.id
-                sys.stderr.write(f"QDMI job ID: {job_id} ({attempt.program_count} programs)\n")
 
 
 def shadow_device(device_id: str, seed: int) -> QDMIDevice:
@@ -91,8 +62,8 @@ def shadow_device(device_id: str, seed: int) -> QDMIDevice:
     options = CompilationOptions(seed=seed)
     if device_id == DEFAULT_DEVICE_ID:
         os.environ.setdefault("MQT_CORE_DD_WORKER_BUDGET", os.environ.get("SLURM_CPUS_PER_TASK", "1"))
-        return ShadowDevice(ddsim.open_device(num_qubits=4), wires=4, seed=seed, compile_options=options)
-    return ShadowDevice(device_id, wires=4, compile_options=options)
+        return DDSIMDevice(wires=4, seed=seed, compile_options=options)
+    return QDMIDevice(device_id, wires=4, compile_options=options)
 
 
 def measure(args: argparse.Namespace) -> None:
@@ -106,7 +77,15 @@ def measure(args: argparse.Namespace) -> None:
     device = shadow_device(device_id, args.seed)
     os.environ["SEED"] = str(args.seed)  # Upstream seeds its single shadow-generation call from SEED.
     args.output.mkdir(parents=True, exist_ok=True)
-    counts, permutations = collect_shadows(workload["shadows"], workload["shots"], device)
+    try:
+        counts, permutations = collect_shadows(workload["shadows"], workload["shots"], device)
+    finally:
+        # Report each shared handle once, even when collection fails.
+        entries = device.last_job.entries if device.last_job else ()
+        for attempt in (a for entry in entries for a in entry.attempts):
+            if attempt.handle is not None and attempt.program_index == 0:
+                with suppress(Exception):
+                    sys.stderr.write(f"QDMI job ID: {attempt.handle.id}\n")
     if (
         len(counts) != workload["shadows"]
         or len(permutations) != len(counts)

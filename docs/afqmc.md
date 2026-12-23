@@ -80,11 +80,10 @@ targets use Core's default mapping parameters, seeded by `--seed` (an unsigned
 32-bit integer, including zero). DDSIM samples program `i` with seed plus `i`
 modulo 2³². Keep the Core version fixed for exact replay of sampled counts.
 
-After submission, the Slurm log lists each job ID and program count before Core
-waits for results. The measurement stage checks the number of shadows, signed
-permutations and shots before atomically replacing `measurements.json`. Use a
-fresh output directory for each run. If collection fails, check those job IDs
-before resubmitting to avoid duplicate charges.
+The measurement stage checks shadow, permutation and shot counts before
+atomically replacing `measurements.json`. If the job stops before logging IDs,
+check the provider's task history before resubmitting to avoid duplicate
+charges.
 
 The AWS example compiles propagation kernels at import time, even in a
 measurement job. `measure.sh` defaults to `NUMBA_OPT=0` to reduce startup time.

@@ -508,7 +508,7 @@ def test_applications() -> None:
     summary = json.loads((RUNTIME / "jobs/afqmc/summary.json").read_text())
     assert summary["qdmi_jobs"] == 1
     log = (RUNTIME / "jobs/afqmc-measure.log").read_text()
-    assert len(re.findall(r"^QDMI job ID: .+ \(4 programs\)$", log, re.MULTILINE)) == 1
+    assert log.count("QDMI job ID: ") == 1
     assert not (RUNTIME / "jobs/afqmc/measurements.json.tmp").exists()
     assert summary["device"] == "mqt.ddsim.default"
     assert summary["workload"]["name"] == "smoke"
