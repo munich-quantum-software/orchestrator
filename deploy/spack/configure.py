@@ -33,7 +33,7 @@ packages = {
 if platform.machine() == "x86_64":
     # Cached amd64 image layers run on hosts with different CPU features.
     packages["all"] = {"require": ["target=x86_64"]}
-for name in ("pip", "scikit-build-core", "nanobind", "vcs-versioning"):
+for name in ("pip", "scikit-build-core", "nanobind"):
     packages["py-" + name] = {
         "buildable": False,
         "externals": [{"spec": f"py-{name}@{version(name)} ^python@{python_version}", "prefix": sys.prefix}],

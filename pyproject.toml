@@ -34,7 +34,6 @@ native-build = [
   "nanobind~=3.1.0",
   "pip>=26.2.2",
   "scikit-build-core>=1.2",
-  "vcs-versioning>=2.6",
 ]
 
 

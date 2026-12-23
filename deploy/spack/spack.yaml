@@ -15,8 +15,8 @@ spack:
     - mqsc.py-mqt-core@4.3.0 %c,cxx=llvm
     - mqsc.py-iqm-qdmi@1.7.0 %c,cxx=llvm
     - mqsc.py-ibm-qdmi@1.2.0 %c,cxx=llvm
-    - mqsc.py-amazon-braket-qdmi@1.4.3 %c,cxx=llvm
-    - mqsc.py-pasqal-qdmi@1.2.1 %c,cxx=llvm
+    - mqsc.py-amazon-braket-qdmi@1.5.0 %c,cxx=llvm
+    - mqsc.py-pasqal-qdmi@1.3.0 %c,cxx=llvm
   concretizer:
     unify: true
   packages:
