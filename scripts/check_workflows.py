@@ -20,9 +20,9 @@ def require_counts(actual: dict[str, int], expected: str, shots: int) -> None:
 
 def run() -> None:
     """Exercise the DDSIM payload formats and both application frontends."""
-    import pennylane as qml
+    import pennylane as qp
     from mqt.core import ddsim
-    from mqt.core.mlir import OutputFormat, compile_program
+    from mqt.core.mlir import TargetEnvironment, compile_program
     from mqt.core.plugins.qiskit import QDMIBackend
     from mqt.core.qdmi import ProgramFormat
     from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister
@@ -37,19 +37,18 @@ def run() -> None:
     circuit.measure(2, 1)
     # b[1] remains zero; reversing either wires or register order changes this result.
     expected = "01 00"
-    for fmt, name in ((OutputFormat.OPENQASM3, "digital.qasm"), (OutputFormat.QIR_BASE, "digital.ll")):
+    for fmt in (ProgramFormat.QASM3, ProgramFormat.QIR_BASE_STRING):
         source = circuit.copy()
-        if fmt == OutputFormat.QIR_BASE:
+        if fmt == ProgramFormat.QIR_BASE_STRING:
             source.measure(3, 3)  # Base Profile requires every output bit to be measured.
-        compiled = compile_program(source, output=fmt)
-        payload = compiled.source if fmt == OutputFormat.OPENQASM3 else compiled.to_llvm_ir()
-        native_format = ProgramFormat.QASM3 if fmt == OutputFormat.OPENQASM3 else ProgramFormat.QIR_BASE_STRING
-        job = device.submit_job(payload, native_format, shots)
+        target = TargetEnvironment.from_device(device, program_format=fmt)
+        compiled = compile_program(source, target=target)
+        assert compiled.program_format == fmt
+        job = device.submit_job(compiled.payload, fmt, shots)
         if not job.wait(60):
-            raise TimeoutError(name)
-        # QDMI labels use descending classical-bit indices: c[3] ... c[0].
-        require_counts(job.get_counts(), "0100", shots)
-        assert job.get_shots() == ["0100"] * shots
+            raise TimeoutError(fmt.name)
+        require_counts(compiled.decode_counts(job.get_counts(), shots), "0100", shots)
+        assert compiled.decode_shots(job.get_shots(), shots) == ["0100"] * shots
 
     second = circuit.copy()
     second.data = [item for item in second.data if item.operation.name != "x"]
@@ -58,12 +57,12 @@ def run() -> None:
         require_counts(result.get_counts(i), bits, shots)
         assert result.get_memory(i) == [bits] * shots
 
-    pl_device = qml.device("mqt.qdmi", device=device, wires=["left", "idle", "right"])
+    pl_device = qp.device("mqt.qdmi", device=device, wires=["left", "idle", "right"])
 
-    @qml.qnode(pl_device, shots=shots)
+    @qp.qnode(pl_device, shots=shots)
     def asymmetric() -> dict:
-        qml.X("left")
-        return qml.counts(wires=["right", "left", "idle"])
+        qp.X("left")
+        return qp.counts(wires=["right", "left", "idle"])
 
     require_counts(asymmetric(), "010", shots)
 
