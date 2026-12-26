@@ -101,7 +101,7 @@ repos:
 
   ## Check shell scripts with ShellCheck
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1-1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
         priority: 0
@@ -144,7 +144,7 @@ repos:
 
   ## Check Python types with ty
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v1.4.0
+    rev: v1.5.0
     hooks:
       - id: ty
         # Check the tools at the virtual workspace root.
