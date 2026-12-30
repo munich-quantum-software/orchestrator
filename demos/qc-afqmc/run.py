@@ -17,32 +17,19 @@ import multiprocessing as mp
 import os
 import sys
 from contextlib import suppress
-from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 sys.path.insert(
     0,
     str(Path(__file__).resolve().parent / "upstream/examples/hybrid_quantum_algorithms/Quantum_Monte_Carlo_Chemistry"),
 )
 
-import numpy as np
 from afqmc.shadow_collection import run as collect_shadows
-from afqmc.trial_wavefunction.quantum_ovlp import QTrial
-from afqmc.trial_wavefunction.single_slater import SingleSlater
-from afqmc.utils.chemical_preparation import chemistry_preparation
-from afqmc.utils.shadow import shadow_from_json
-from matplotlib.figure import Figure
 from mqt.core.mlir import CompilationOptions
 from mqt.core.plugins.pennylane import DDSIMDevice, QDMIDevice
 from mqt.core.qdmi import builtin_driver
-from pyscf import fci, gto, lib
 
 from allocated_device import resolve_device
-from qmc import local_afqmc, mpi_afqmc
-
-if TYPE_CHECKING:
-    from mpi4py.MPI import Comm
 
 DEFAULT_DEVICE_ID = "mqt.ddsim.default"
 WORKLOADS = {
@@ -50,7 +37,6 @@ WORKLOADS = {
     "default": {"shadows": 128, "shots": 100, "walkers": 4, "quantum_steps": 8, "classical_steps": 8},
     "full": {"shadows": 4000, "shots": 100, "walkers": 1440, "quantum_steps": 100, "classical_steps": 600},
 }
-DTAU = 0.005
 
 
 def shadow_device(device_id: str, seed: int) -> QDMIDevice:
@@ -108,102 +94,6 @@ def measure(args: argparse.Namespace) -> None:
     temporary.replace(path)
 
 
-def propagate(args: argparse.Namespace, comm: Comm | None = None) -> None:
-    """Reconstruct the trial from saved shadows, propagate walkers, and save results."""
-    measurements = json.loads((args.output / "measurements.json").read_text(encoding="utf-8"))
-    molecule, workload = measurements["molecule"], measurements["workload"]
-    num_walkers, quantum_steps, classical_steps = (
-        workload[key] for key in ("walkers", "quantum_steps", "classical_steps")
-    )
-    lib.num_threads(1)
-    shadow = shadow_from_json(measurements["output"], measurements["Q_save"])
-    mol = gto.M(
-        atom=f"H 0 0 0; H 0 0 {molecule['bond_length_angstrom']}", basis=molecule["basis"], unit="Angstrom", verbose=0
-    )
-    hf = mol.RHF().run()
-    assert hf.converged, "Hartree-Fock did not converge."
-    fci_energy, _ = fci.FCI(hf).kernel()
-    assert np.isfinite(fci_energy)
-    assert fci_energy <= hf.e_tot + 1e-8, "FCI reference exceeds the variational Hartree-Fock energy."
-    prop = chemistry_preparation(mol, hf)
-    psi0 = np.eye(2 * prop.nbasis, prop.nup + prop.ndown)
-    quantum_trial = QTrial(prop, shadow)
-    classical_trial = SingleSlater(prop, psi0)
-
-    if comm is not None:
-        workers = comm.size
-        results = mpi_afqmc(
-            comm, (num_walkers, quantum_steps, classical_steps, DTAU, quantum_trial, classical_trial, prop, psi0)
-        )
-        assert results is not None
-        quantum_local, quantum_weights, classical_local, classical_weights = results
-    else:
-        workers = min(args.workers, num_walkers)
-        quantum_local, quantum_weights = local_afqmc(
-            num_walkers, quantum_steps, DTAU, quantum_trial, psi0, workers=workers
-        )
-        classical_local, classical_weights = local_afqmc(
-            num_walkers, classical_steps, DTAU, classical_trial, classical_trial.psi0, prop=prop, workers=workers
-        )
-
-    for energies, weights, steps in (
-        (quantum_local, quantum_weights, quantum_steps),
-        (classical_local, classical_weights, classical_steps),
-    ):
-        assert energies.shape == weights.shape == (num_walkers, steps)
-        assert np.isfinite(energies).all(), "AFQMC produced non-finite local energies."
-        assert np.isfinite(weights).all()
-        assert (weights >= 0).all()
-        assert (weights.sum(axis=0) > 0).all(), "All walkers lost their weight."
-    quantum_energy = np.real(np.average(quantum_local, weights=quantum_weights, axis=0))
-    classical_energy = np.real(np.average(classical_local, weights=classical_weights, axis=0))
-    quantum_time = DTAU * np.arange(quantum_steps)
-    classical_time = DTAU * np.arange(classical_steps)
-    if workload["name"] == "smoke":
-        # A loose small-system sanity bound, not a confidence interval or convergence claim.
-        assert abs(quantum_energy[-1] - fci_energy) < 0.25
-        assert abs(classical_energy[-1] - fci_energy) < 0.25
-
-    np.savez_compressed(
-        args.output / "results.npz",
-        quantum_local_energies=quantum_local,
-        quantum_weights=quantum_weights,
-        quantum_energy=quantum_energy,
-        quantum_time=quantum_time,
-        classical_local_energies=classical_local,
-        classical_weights=classical_weights,
-        classical_energy=classical_energy,
-        classical_time=classical_time,
-        **{f"shadow_{key}": value for key, value in shadow.items()},
-    )
-    summary = {
-        "molecule": molecule,
-        "workload": workload,
-        "device": measurements["device"],
-        "seed": measurements["seed"],
-        "qdmi_jobs": measurements["qdmi_jobs"],
-        "dtau": DTAU,
-        "workers": workers,
-        "hartree_fock_energy": float(hf.e_tot),
-        "fci_energy": float(fci_energy),
-        "final_quantum_energy": float(quantum_energy[-1]),
-        "final_classical_energy": float(classical_energy[-1]),
-        "versions": {name: version(name) for name in ("mqt-core", "pennylane", "pyscf")},
-    }
-    (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-
-    figure = Figure(figsize=(7, 4))
-    axis = figure.subplots()
-    axis.plot(quantum_time, quantum_energy, ".-", label="Quantum-assisted AFQMC")
-    axis.plot(classical_time, classical_energy, ".-", label="Classical AFQMC")
-    axis.axhline(fci_energy, color="black", linestyle="--", label="FCI")
-    axis.axhline(hf.e_tot, color="gray", linestyle=":", label="Hartree-Fock")
-    axis.set(xlabel="Imaginary time (1/hartree)", ylabel="Energy (hartree)", title="H2 matchgate-shadow AFQMC")
-    axis.legend()
-    figure.tight_layout()
-    figure.savefig(args.output / "energies.png", dpi=160)
-
-
 def main() -> None:
     """Prepare H2, measure its trial state, propagate walkers, and save results."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -239,17 +129,21 @@ def main() -> None:
     if args.mpi and args.stage != "propagate":
         parser.error("--mpi requires --stage propagate")
 
+    if args.stage in {"all", "measure"}:
+        measure(args)
+    if args.stage == "measure":
+        return
+
+    from qmc import mpi_afqmc, propagate  # ruff: ignore[import-outside-top-level] - Keep propagation off the measurement path.
+
     if args.mpi:
         from mpi4py import MPI  # ruff: ignore[import-outside-top-level] - Only the distributed stage initializes MPI.
 
-        if MPI.COMM_WORLD.rank == 0:
-            propagate(args, MPI.COMM_WORLD)
-        else:
+        if MPI.COMM_WORLD.rank != 0:
             mpi_afqmc(MPI.COMM_WORLD)
-        return
-    if args.stage in {"all", "measure"}:
-        measure(args)
-    if args.stage in {"all", "propagate"}:
+            return
+        propagate(args, MPI.COMM_WORLD)
+    else:
         propagate(args)
 
 
