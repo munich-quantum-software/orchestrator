@@ -10,9 +10,11 @@ for dependent Slurm jobs, workloads, and scientific limits. The `--smoke`
 workload validates integration, not convergence.
 
 `run.py --stage measure` samples the trial-state shadows on the allocated device
-and saves `measurements.json`. `run.py --stage propagate` reconstructs the trial
-and saves results and reference energies. The default `--stage all` executes
-both locally.
+and saves `measurements.json`. Once the allocation is resolved, the application
+opens the device while loading the shadow collection code. Sampling starts after
+both are ready. Only the propagation stage loads the walker routines in
+`qmc.py`. Run `run.py --stage propagate` to reconstruct the trial and save
+results and reference energies. The default `--stage all` executes both locally.
 
 The default is upstream H₂ at 0.75 Å in STO-3G with its 0.12-radian trial
 rotation. `--bond-length` changes the H₂ geometry; propagation reads it from the

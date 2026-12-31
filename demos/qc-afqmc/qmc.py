@@ -10,25 +10,35 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
 import sys
 import time
+from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 from afqmc.qmc.classical import classical_afqmc, full_imag_time_evolution, imag_time_propogator
 from afqmc.qmc.quantum_shadow import cqa_afqmc, cqa_imag_time_evolution, cqa_imag_time_propogator
+from afqmc.trial_wavefunction.quantum_ovlp import QTrial
+from afqmc.trial_wavefunction.single_slater import SingleSlater
+from afqmc.utils.chemical_preparation import chemistry_preparation
+from afqmc.utils.shadow import shadow_from_json
+from matplotlib.figure import Figure
+from pyscf import fci, gto, lib
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Iterator
 
-    from afqmc.trial_wavefunction.quantum_ovlp import QTrial
-    from afqmc.trial_wavefunction.single_slater import SingleSlater
     from afqmc.utils.chemical_preparation import ChemicalProperties
     from mpi4py.MPI import Comm
+
+
+DTAU = 0.005
 
 
 def local_afqmc(
@@ -318,3 +328,161 @@ def mpi_afqmc(
             e, w = e[order], w[order]
         arrays.extend((e, w))
     return tuple(arrays)
+
+
+def propagate(args: argparse.Namespace, comm: Comm | None = None) -> None:
+    """Reconstruct the trial from saved shadows, propagate walkers, and save results.
+
+    Raises:
+        ValueError: If the reconstructed H₃⁺ chemistry differs from the measurement.
+    """
+    start_unix_ns = time.time_ns()
+    start = time.perf_counter_ns()
+    saved_measurements = (args.output / "measurements.json").read_bytes()
+    measurements = json.loads(saved_measurements)
+    molecule, workload = measurements["molecule"], measurements["workload"]
+    num_walkers, quantum_steps, classical_steps = (
+        workload[key] for key in ("walkers", "quantum_steps", "classical_steps")
+    )
+    lib.num_threads(1)
+    shadow = shadow_from_json(measurements["output"], measurements["Q_save"])
+    is_h3plus = molecule.get("molecule") == "H3+"
+    if is_h3plus:
+        from afqmc.h3plus import build_chemistry  # ruff: ignore[import-outside-top-level] - H₃⁺ only.
+
+        prop, rebuilt = build_chemistry(mo_coeff=molecule["mo_coeff"])
+        for key in (
+            "basis",
+            "geometry_angstrom",
+            "active_orbitals_1based",
+            "active_electrons",
+            "num_qubits",
+            "mo_coeff_sha256",
+        ):
+            if molecule[key] != rebuilt[key]:
+                msg = f"H3+ measurement chemistry differs at {key}"
+                raise ValueError(msg)
+        hf_energy, fci_energy = rebuilt["hartree_fock_energy_hartree"], rebuilt["reference_energy_hartree"]
+    else:
+        mol = gto.M(
+            atom=f"H 0 0 0; H 0 0 {molecule['bond_length_angstrom']}",
+            basis=molecule["basis"],
+            unit="Angstrom",
+            verbose=0,
+        )
+        hf = mol.RHF().run()
+        assert hf.converged, "Hartree-Fock did not converge."
+        hf_energy = hf.e_tot
+        fci_energy, _ = fci.FCI(hf).kernel()
+        prop = chemistry_preparation(mol, hf)
+    assert np.isfinite(fci_energy)
+    assert fci_energy <= hf_energy + 1e-8, "FCI reference exceeds the variational Hartree-Fock energy."
+    psi0 = np.eye(2 * prop.nbasis, prop.nup + prop.ndown)
+    quantum_trial = QTrial(prop, shadow)
+    classical_trial = SingleSlater(prop, psi0)
+
+    prepared = time.perf_counter_ns()
+    if comm is not None:
+        workers = comm.size
+        results = mpi_afqmc(
+            comm,
+            (num_walkers, quantum_steps, classical_steps, DTAU, quantum_trial, classical_trial, prop, psi0),
+            walker_seed=measurements["seed"],
+            # A checkpoint continues only the propagation of these very measurements.
+            checkpoints=args.checkpoints,
+            checkpoint_tag=hashlib.sha256(saved_measurements).hexdigest(),
+        )
+        assert results is not None
+        quantum_local, quantum_weights, classical_local, classical_weights = results
+        # Keep the walkers before any check below can discard hours of propagation.
+        np.savez_compressed(
+            args.output / "walkers.npz",
+            quantum_local_energies=quantum_local,
+            quantum_weights=quantum_weights,
+            classical_local_energies=classical_local,
+            classical_weights=classical_weights,
+        )
+    else:
+        workers = min(args.workers, num_walkers)
+        quantum_local, quantum_weights = local_afqmc(
+            num_walkers, quantum_steps, DTAU, quantum_trial, psi0, workers=workers
+        )
+        classical_local, classical_weights = local_afqmc(
+            num_walkers, classical_steps, DTAU, classical_trial, classical_trial.psi0, prop=prop, workers=workers
+        )
+
+    propagated = time.perf_counter_ns()
+    for energies, weights, steps in (
+        (quantum_local, quantum_weights, quantum_steps),
+        (classical_local, classical_weights, classical_steps),
+    ):
+        assert energies.shape == weights.shape == (num_walkers, steps)
+        assert np.isfinite(energies).all(), "AFQMC produced non-finite local energies."
+        assert np.isfinite(weights).all()
+        assert (weights >= 0).all()
+        assert (weights.sum(axis=0) > 0).all(), "All walkers lost their weight."
+    quantum_energy = np.real(np.average(quantum_local, weights=quantum_weights, axis=0))
+    classical_energy = np.real(np.average(classical_local, weights=classical_weights, axis=0))
+    quantum_time = DTAU * np.arange(quantum_steps)
+    classical_time = DTAU * np.arange(classical_steps)
+    if workload["name"] == "smoke":
+        # A loose small-system sanity bound, not a confidence interval or convergence claim.
+        assert abs(quantum_energy[-1] - fci_energy) < 0.25
+        assert abs(classical_energy[-1] - fci_energy) < 0.25
+
+    np.savez_compressed(
+        args.output / "results.npz",
+        quantum_local_energies=quantum_local,
+        quantum_weights=quantum_weights,
+        quantum_energy=quantum_energy,
+        quantum_time=quantum_time,
+        classical_local_energies=classical_local,
+        classical_weights=classical_weights,
+        classical_energy=classical_energy,
+        classical_time=classical_time,
+        **{f"shadow_{key}": value for key, value in shadow.items()},
+    )
+    summary = {
+        "molecule": molecule,
+        "workload": workload,
+        "device": measurements["device"],
+        "seed": measurements["seed"],
+        "qdmi_jobs": measurements["qdmi_jobs"],
+        "dtau": DTAU,
+        "workers": workers,
+        "hartree_fock_energy": float(hf_energy),
+        "fci_energy": float(fci_energy),
+        "final_quantum_energy": float(quantum_energy[-1]),
+        "final_classical_energy": float(classical_energy[-1]),
+        "versions": {name: version(name) for name in ("mqt-core", "pennylane", "pyscf")},
+    }
+    if comm is not None:
+        summary["walker_seed"] = measurements["seed"]
+        summary["walker_rng"] = (
+            "np.random.seed(SeedSequence([walker_seed, ensemble, walker_id]).generate_state(4)); shadow=0 classical=1"
+        )
+    if "upstream_revision" in measurements:
+        summary["upstream_revision"] = measurements["upstream_revision"]
+    if os.environ.get("AFQMC_WALKER_TIMINGS"):
+        summary["propagation_start_unix_ns"] = start_unix_ns
+        summary["rank_zero_elapsed_ns"] = {
+            "load_shadows_chemistry_and_trials": prepared - start,
+            "propagation_call_including_collectives": propagated - prepared,
+            "validation_reduction_and_save_arrays": time.perf_counter_ns() - propagated,
+        }
+    (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+    figure = Figure(figsize=(7, 4))
+    axis = figure.subplots()
+    axis.plot(quantum_time, quantum_energy, ".-", label="Quantum-assisted AFQMC")
+    axis.plot(classical_time, classical_energy, ".-", label="Classical AFQMC")
+    axis.axhline(fci_energy, color="black", linestyle="--", label="FCI")
+    axis.axhline(hf_energy, color="gray", linestyle=":", label="Hartree-Fock")
+    axis.set(
+        xlabel="Imaginary time (1/hartree)",
+        ylabel="Energy (hartree)",
+        title=f"{molecule.get('molecule', 'H2')} matchgate-shadow AFQMC",
+    )
+    axis.legend()
+    figure.tight_layout()
+    figure.savefig(args.output / "energies.png", dpi=160)

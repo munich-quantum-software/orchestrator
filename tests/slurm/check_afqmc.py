@@ -26,10 +26,14 @@ import numpy as np
 import pennylane as qp
 from openfermion import InteractionOperator, get_sparse_operator
 from openfermion.chem.molecular_data import spinorb_from_spatial
+from pyscf import fci, gto, lib
 
 DEMO = Path(__file__).resolve().parents[2] / "demos/qc-afqmc"
 sys.path.insert(0, str(DEMO))
-demo = import_module("run")
+import_module("run")
+assert "qmc" not in sys.modules, "Measurement should not load the propagation module."
+assert "afqmc.shadow_collection" not in sys.modules, "Load shadow collection only after device allocation."
+chemistry = import_module("afqmc.utils.chemical_preparation")
 matchgate = import_module("afqmc.utils.matchgate")
 shadow = import_module("afqmc.shadow_collection")
 
@@ -74,18 +78,18 @@ def check_science() -> None:
             np.einsum("jk,kab->jab", orthogonal, majoranas),
             atol=1e-13,
         )
-    demo.lib.num_threads(1)
+    lib.num_threads(1)
     sector = [i for i in range(16) if i.bit_count() == 2]
     for length in (0.75, 1.0):
-        mol = demo.gto.M(atom=f"H 0 0 0; H 0 0 {length}", basis="sto-3g", unit="Angstrom", verbose=0)
+        mol = gto.M(atom=f"H 0 0 0; H 0 0 {length}", basis="sto-3g", unit="Angstrom", verbose=0)
         hf = mol.RHF().run()
         assert hf.converged
-        prop = demo.chemistry_preparation(mol, hf)
+        prop = chemistry.chemistry_preparation(mol, hf)
         one, two = spinorb_from_spatial(prop.h1e, prop.eri)
         hamiltonian = get_sparse_operator(InteractionOperator(prop.nuclear_repulsion, one, two / 2)).toarray()
         np.testing.assert_allclose(hamiltonian[12, 12], hf.e_tot, atol=1e-10)
         exact = np.linalg.eigvalsh(hamiltonian[np.ix_(sector, sector)])[0]
-        np.testing.assert_allclose(exact, demo.fci.FCI(hf).kernel()[0], atol=1e-10)
+        np.testing.assert_allclose(exact, fci.FCI(hf).kernel()[0], atol=1e-10)
 
 
 if __name__ == "__main__":
