@@ -59,7 +59,7 @@ def submit(
     """Return the submitted job without waiting for remote IDs or results."""
     from mqt.core.plugins.qiskit import QDMIJob
 
-    job = QDMIJob(backend, programs, shots=SHOTS, memory=False)
+    job = QDMIJob(backend, programs, shots=SHOTS, memory=False, collection_threads=8)
     event("submission_start", programs=len(programs))
     if replay_size:
         for indices in batched(range(len(programs)), replay_size, strict=True):
@@ -189,7 +189,7 @@ def execute(
         start = time.perf_counter_ns()
         event("device_availability", start_ns=start, **availability(backend.device))
         job = submit(backend, programs, replay_size, event)
-        counts = job.result(max_workers=8).get_counts()
+        counts = job.result().get_counts()
         # Qiskit displays bit zero last. AFQMC expects wire zero first.
         output = [{bits[::-1]: value for bits, value in row.items()} for row in counts]
     event("batch_counts_received", programs=len(output))

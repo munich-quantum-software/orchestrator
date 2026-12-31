@@ -83,10 +83,10 @@ counts per actual job.
   stays unknown. A failed request stops the run before submission.
 - Each primary run uses one `QDMIJob.submit()`. MQT Core splits the workload
   according to the device limits. Only the EQE1 replay supplies explicit groups.
-  `job.result(max_workers=8)` waits for and reads up to eight jobs at once. A
-  single EQE1 job needs no worker pool. MQT Core returns the histograms in
-  circuit order even when jobs finish out of order. The driver traces show
-  dispatch, waiting and downloads, including background work.
+  The study sets `collection_threads=8` when creating the job. A call to
+  `job.result()` collects up to eight jobs concurrently and returns histograms
+  in circuit order. A single EQE1 job needs no worker pool. The driver traces
+  show dispatch, waiting and downloads, including background work.
 - `native.groups` maps each contiguous circuit range to its remote ID, HTTP
   attempts by operation and the times of acceptance, observed completion, waits
   and the last read relative to submission. Dispatch can return before Braket
