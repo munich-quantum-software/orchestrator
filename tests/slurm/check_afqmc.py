@@ -32,6 +32,7 @@ DEMO = Path(__file__).resolve().parents[2] / "demos/qc-afqmc"
 sys.path.insert(0, str(DEMO))
 import_module("run")
 assert "qmc" not in sys.modules, "Measurement should not load the propagation module."
+assert "afqmc.shadow_collection" not in sys.modules, "Load shadow collection only after device allocation."
 chemistry = import_module("afqmc.utils.chemical_preparation")
 matchgate = import_module("afqmc.utils.matchgate")
 shadow = import_module("afqmc.shadow_collection")

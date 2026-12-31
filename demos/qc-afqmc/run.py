@@ -16,6 +16,7 @@ import math
 import multiprocessing as mp
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
@@ -24,7 +25,6 @@ sys.path.insert(
     str(Path(__file__).resolve().parent / "upstream/examples/hybrid_quantum_algorithms/Quantum_Monte_Carlo_Chemistry"),
 )
 
-from afqmc.shadow_collection import run as collect_shadows
 from mqt.core.mlir import CompilationOptions
 from mqt.core.plugins.pennylane import DDSIMDevice, QDMIDevice
 from mqt.core.qdmi import builtin_driver
@@ -47,7 +47,6 @@ def shadow_device(device_id: str, seed: int) -> QDMIDevice:
     """
     options = CompilationOptions(seed=seed)
     if device_id == DEFAULT_DEVICE_ID:
-        os.environ.setdefault("MQT_CORE_DD_WORKER_BUDGET", os.environ.get("SLURM_CPUS_PER_TASK", "1"))
         return DDSIMDevice(wires=4, seed=seed, compile_options=options)
     return QDMIDevice(device_id, wires=4, compile_options=options)
 
@@ -60,8 +59,14 @@ def measure(args: argparse.Namespace) -> None:
     """
     workload = WORKLOADS[args.workload]
     device_id = resolve_device(args.device, builtin_driver.registered_device_ids(), default=DEFAULT_DEVICE_ID)
-    device = shadow_device(device_id, args.seed)
+    if device_id == DEFAULT_DEVICE_ID:
+        os.environ.setdefault("MQT_CORE_DD_WORKER_BUDGET", os.environ.get("SLURM_CPUS_PER_TASK", "1"))
     os.environ["SEED"] = str(args.seed)  # Upstream seeds its single shadow-generation call from SEED.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        opening = pool.submit(shadow_device, device_id, args.seed)
+        from afqmc.shadow_collection import run as collect_shadows  # ruff: ignore[import-outside-top-level] - Load the shadow code while connecting to the device.
+
+        device = opening.result()
     args.output.mkdir(parents=True, exist_ok=True)
     try:
         counts, permutations = collect_shadows(workload["shadows"], workload["shots"], device)

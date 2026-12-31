@@ -9,6 +9,8 @@ This project adheres to [Semantic Versioning].
 
 ### Changed
 
+- ⚡ Open the allocated QC-AFQMC device while loading the shadow collection code
+  ([#53]) ([**@burgholzer**])
 - ⬆️ Deploy [Slurm 26.11.2] with security fixes for job launches, accounting,
   and Lua. QC-AFQMC requests no automatic requeue for measurement jobs to avoid
   duplicate submissions after node failures. ([#51]) ([**@burgholzer**])
@@ -49,6 +51,7 @@ This project adheres to [Semantic Versioning].
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#53]: https://github.com/munich-quantum-software/orchestrator/pull/53
 [#51]: https://github.com/munich-quantum-software/orchestrator/pull/51
 [#38]: https://github.com/munich-quantum-software/orchestrator/pull/38
 [#34]: https://github.com/munich-quantum-software/orchestrator/pull/34
