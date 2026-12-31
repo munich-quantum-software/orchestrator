@@ -58,17 +58,21 @@ def imports() -> int:
 
 
 def device(arm: str) -> int:
-    """Return two for offline or maintenance status after opening the target without submitting."""
+    """Return zero if the target loads and the device reports idle or busy, otherwise two."""
+    from mqt.core.plugins.qiskit import QDMIBackend
+
     started = time.perf_counter()
-    opened = programs.open_backend(arm).device
-    elapsed = time.perf_counter() - started
+    opened = programs.open_device(arm)
+    # Braket returns the architecture in the same response as the status.
     state = programs.availability(opened)
+    backend = QDMIBackend(opened)
+    elapsed = time.perf_counter() - started
     print(
-        f"device {arm}: {opened.id} opened and target read in {elapsed:.1f} s, {opened.qubits_num()} qubits, "
+        f"device {arm}: {opened.id} opened and target read in {elapsed:.1f} s, {backend.device.qubits_num()} qubits, "
         f"status {state['status']}, queue length {state['queue_length']}"
     )
-    if state["status"] in {"MAINTENANCE", "OFFLINE"}:
-        print(f"device {arm}: the device is not accepting jobs now")
+    if state["status"] not in {"IDLE", "BUSY"}:
+        print(f"device {arm}: could not confirm the device is accepting jobs")
         return 2
     return 0
 

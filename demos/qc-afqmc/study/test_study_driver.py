@@ -22,8 +22,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from braket_timestamps import arms, match, plain
-from mqt.core.qdmi import Job
-from preflight_probe import pause
+from mqt.core.qdmi import Device, Job
+from preflight_probe import device, pause
 from programs import offline_target
 
 STUDY = Path(__file__).resolve().parent
@@ -140,6 +140,34 @@ class StudyDriverTests(unittest.TestCase):
                 (Path(tmp) / arm).mkdir()
                 (Path(tmp) / arm / "accepted-jobs.jsonl").touch()
             self.assertEqual(list(arms(Path(tmp))), [Path(tmp) / "emerald"])
+
+    def test_preflight_reads_one_snapshot_before_building_the_target(self) -> None:
+        """Reuse the Braket response and distinguish an empty queue from unavailable status."""
+        with (
+            patch("programs.open_device") as opened,
+            patch("mqt.core.plugins.qiskit.QDMIBackend") as backend,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            session = opened.return_value
+            snapshot = session.status_snapshot
+            snapshot.return_value = Mock(status=Device.Status.IDLE, queue_length=0)
+
+            def build_target(opened_device: Device) -> Mock:
+                self.assertIs(opened_device, session)
+                snapshot.assert_called_once_with()
+                return Mock()
+
+            backend.side_effect = build_target
+            self.assertEqual(device("emerald"), 0)
+            backend.assert_called_once_with(session)
+            self.assertIn("queue length 0", output.getvalue())
+
+            snapshot.reset_mock()
+            snapshot.return_value = Mock(status=None, queue_length=None)
+            self.assertEqual(device("emerald"), 2)
+            snapshot.side_effect = RuntimeError("health check failed")
+            with self.assertRaisesRegex(RuntimeError, "health check failed"):
+                device("eqe")
 
     def test_pause_probe_tells_a_waiting_device_from_a_probe_that_cannot_run(self) -> None:
         """Distinguish slow, failed and unavailable probes."""

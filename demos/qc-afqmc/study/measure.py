@@ -186,7 +186,8 @@ def execute(
             os.environ["QDMI_STUDY_WIRE_PROGRAMS"] = str(run / "wire-programs.jsonl")
         else:
             os.environ.pop("QDMI_STUDY_WIRE_PROGRAMS", None)
-        event("device_availability", **availability(backend.device))
+        start = time.perf_counter_ns()
+        event("device_availability", start_ns=start, **availability(backend.device))
         job = submit(backend, programs, replay_size, event)
         counts = job.result(max_workers=8).get_counts()
         # Qiskit displays bit zero last. AFQMC expects wire zero first.

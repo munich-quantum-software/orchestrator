@@ -377,6 +377,14 @@ def audit_arm(
         entry["generation_through_compilation_s"] = (prepared - generation) / 1e9
         entry["compilation"]["workers"] = coverage(circuits, "compile_start_ns")
     if native is not None:
+        observation = by_name["device_availability"]
+        if "start_ns" in observation:
+            start, end = observation["start_ns"], observation["monotonic_ns"]
+            ready = by_name.get("preparation_end", started)["monotonic_ns"]
+            if not ready <= start <= end <= sent["monotonic_ns"]:
+                msg = "Availability check outside the pre-submission window"
+                raise ValueError(msg)
+            entry["availability_s"] = (end - start) / 1e9
         receipts = records(run / "accepted-jobs.jsonl")
         ids = check_groups(receipts, sizes, count)
         entry["provider_jobs"] = ids

@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from mqt.core.mlir import CompilationOptions, CompiledProgram, QCProgram, TargetEnvironment
     from mqt.core.plugins.qiskit import QDMIBackend
     from mqt.core.qdmi import Device, ProgramFormat
+    from mqt.core.typing import QDMISessionParameters
 
 DEMO = Path(__file__).resolve().parent.parent
 UPSTREAM = DEMO / "upstream"
@@ -71,17 +72,16 @@ def check_build(package: str) -> None:
         raise RuntimeError(msg)
 
 
-def open_backend(label: str) -> QDMIBackend:
-    """Return the pinned backend for preflight, compilation and execution.
+def open_device(label: str) -> Device:
+    """Return the pinned study device before building its target.
 
     Raises:
         ValueError: The device lacks the required QDMI version or program format.
     """
-    from mqt.core.plugins.qiskit import QDMIBackend
-    from mqt.core.qdmi import ProgramFormat
+    from mqt.core.qdmi import ProgramFormat, builtin_driver
 
     check_build(PROVIDERS[label])
-    parameters = None
+    parameters: QDMISessionParameters = {}
     if label == "eqe":
         parameters = {
             "base_url": os.environ["IQM_SERVER_URL"],
@@ -89,27 +89,30 @@ def open_backend(label: str) -> QDMIBackend:
             "token": os.getenv("IQM_TOKEN"),
             "auth_file": os.getenv("IQM_TOKENS_FILE"),
         }
-    backend = QDMIBackend.from_device_id(DEVICES[label], session_parameters=parameters)
-    device = backend.device
+    device = builtin_driver.open_device(DEVICES[label], **parameters)
     if (
         device.library_version() != QDMI_VERSION
         or ProgramFormat[FORMATS[label]] not in device.supported_program_formats()
     ):
         msg = f"{device.id} needs QDMI {QDMI_VERSION} and {FORMATS[label]}"
         raise ValueError(msg)
-    return backend
+    return device
+
+
+def open_backend(label: str) -> QDMIBackend:
+    """Return the backend built from the session used for submission."""
+    from mqt.core.plugins.qiskit import QDMIBackend
+
+    return QDMIBackend(open_device(label))
 
 
 def availability(device: Device) -> dict[str, str | int | None]:
-    """Return device status and queue length when available."""
-    values = {}
-    for query in ("status", "queue_length"):
-        try:
-            value = getattr(device, query)()
-            values[query] = getattr(value, "name", value)
-        except RuntimeError, ValueError:
-            values[query] = None
-    return values
+    """Return both fields from one snapshot, preserving missing values and propagating errors."""
+    snapshot = device.status_snapshot()
+    return {
+        "status": snapshot.status.name if snapshot.status is not None else None,
+        "queue_length": snapshot.queue_length,
+    }
 
 
 def check_transfers(rows: list[dict], label: str) -> None:

@@ -18,6 +18,13 @@ the submission-to-counts times. The replay reuses the EQE1 programs and session.
 
 ## Run the study
 
+Use `study/beast-afqmc` in the
+[Orchestrator](https://github.com/munich-quantum-software/orchestrator/tree/study/beast-afqmc),
+[QDMI-on-IQM](https://github.com/iqm-finland/QDMI-on-IQM/tree/study/beast-afqmc)
+and
+[Braket QDMI](https://github.com/munich-quantum-software/amazon-braket-qdmi-device/tree/study/beast-afqmc)
+repositories. After a device update, pin its tested commit in `sources.lock`.
+
 Use the site bundle's directory with `site.env`, its launchers and the pinned
 `orchestrator/` checkout, including the AFQMC examples submodule. Update the
 checkout and `orchestrator.rev` together if the site pins the revision.
@@ -68,6 +75,12 @@ counts per actual job.
   compilation timestamps in the manifest can overlap. Use `preparation_s` for
   elapsed preparation time. The interval from the first generation event to the
   last compilation is reported as `generation_through_compilation_s`.
+- Preflight reads status and queue length before building the target. Braket
+  supplies all three in one `GetDevice` response. IQM queries health and queue
+  availability concurrently. Each measurement, including the EQE1 replay, takes
+  a fresh snapshot just before submission. The audit reports its duration as
+  `availability_s`, separate from preparation and submission. A missing count
+  stays unknown. A failed request stops the run before submission.
 - Each primary run uses one `QDMIJob.submit()`. MQT Core splits the workload
   according to the device limits. Only the EQE1 replay supplies explicit groups.
   `job.result(max_workers=8)` waits for and reads up to eight jobs at once. A
