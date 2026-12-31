@@ -69,7 +69,8 @@ provider() {
     else
         origin=$(git -C "$directory" config --get remote.origin.url)
         # Reuse the study fork's checkout without rewriting its remote. Fetch only from the lock.
-        if [[ $package == amazon-braket-qdmi && $origin == https://github.com/flowerthrower/amazon-braket-qdmi-device.git ]]; then
+        if [[ $package == iqm-qdmi || $package == amazon-braket-qdmi ]] &&
+            [[ $origin == "https://github.com/flowerthrower/${url##*/}" ]]; then
             origin=$url
         fi
         if [[ -L $directory || $origin != "$url" ]] ||
